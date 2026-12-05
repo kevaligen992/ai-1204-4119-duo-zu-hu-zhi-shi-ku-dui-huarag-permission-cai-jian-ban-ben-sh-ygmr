@@ -7,7 +7,7 @@ import json
 from tenant_rag_acl_guard.core.rag_acl_db import InvalidPayloadError, RagAclDatabase, utc_now_iso
 
 from .contracts import DialogTurn, QueryRewriteRequest, RewrittenQuery, SessionEntityState
-from .coref_resolver import build_session_entity_state, resolve_query_coreference
+from .coref_resolver import build_session_entity_state, extract_salient_entities, resolve_query_coreference
 
 
 class CorefQueryRewriterService:
@@ -55,6 +55,75 @@ class CorefQueryRewriterService:
         history = self.get_session_history(tenant_id, session_id)
         return build_session_entity_state(tenant_id, session_id, history, decay=self.entity_decay)
 
+    def extract_entities(self, text: str) -> list[str]:
+        """Public facade for salient entity extraction used by the entity-memory guard."""
+        return extract_salient_entities(text)
+
+    def resolve_only(
+        self,
+        tenant_id: str,
+        session_id: str,
+        user_query: str,
+        history: list[DialogTurn],
+        decay: float | None = None,
+    ) -> RewrittenQuery:
+        """Run coreference resolution against a caller-supplied history projection.
+
+        The entity-memory guard supplies a latest-permission masked projection here; the
+        immutable raw ``dialog_turns`` rows are never rewritten by the masking layer.
+        """
+        return resolve_query_coreference(
+            tenant_id=tenant_id,
+            session_id=session_id,
+            user_query=user_query,
+            history=history,
+            decay=self.entity_decay if decay is None else decay,
+        )
+
+    def append_turn(
+        self,
+        tenant_id: str,
+        session_id: str,
+        user_query: str,
+        rewritten_query: str,
+        resolved_entities: list[str] | tuple[str, ...],
+        user_id: str = "",
+        created_at: str | None = None,
+    ) -> DialogTurn:
+        """Append one immutable dialog turn and return its stored record."""
+        history = self.get_session_history(tenant_id, session_id, limit=self.max_history_turns)
+        next_index = (history[-1].turn_index + 1) if history else 1
+        now_iso = created_at or utc_now_iso()
+        entities_json = json.dumps(list(resolved_entities), ensure_ascii=False)
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO dialog_turns (
+                    tenant_id, session_id, user_id, turn_index, user_query,
+                    rewritten_query, resolved_entities_json, memory_persisted, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                """,
+                (
+                    tenant_id,
+                    session_id,
+                    user_id.strip(),
+                    next_index,
+                    user_query,
+                    rewritten_query,
+                    entities_json,
+                    now_iso,
+                ),
+            )
+        return DialogTurn(
+            tenant_id=tenant_id,
+            session_id=session_id,
+            turn_index=next_index,
+            user_query=user_query,
+            rewritten_query=rewritten_query,
+            resolved_entities=tuple(resolved_entities),
+            created_at=now_iso,
+        )
+
     def rewrite_and_record(
         self,
         request: QueryRewriteRequest,
@@ -78,26 +147,15 @@ class CorefQueryRewriterService:
             decay=self.entity_decay,
         )
         if persist_turn:
-            next_index = (history[-1].turn_index + 1) if history else 1
-            now_iso = utc_now_iso()
-            with self.db.transaction() as conn:
-                conn.execute(
-                    """
-                    INSERT INTO dialog_turns (
-                        tenant_id, session_id, turn_index, user_query,
-                        rewritten_query, resolved_entities_json, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        request.tenant_id,
-                        request.session_id,
-                        next_index,
-                        result.original_query,
-                        result.rewritten_query,
-                        json.dumps(result.extracted_entities, ensure_ascii=False),
-                        now_iso,
-                    ),
-                )
+            self.append_turn(
+                tenant_id=request.tenant_id,
+                session_id=request.session_id,
+                user_query=result.original_query,
+                rewritten_query=result.rewritten_query,
+                resolved_entities=result.extracted_entities,
+                user_id=request.user_id,
+                created_at=utc_now_iso(),
+            )
         return result
 
     def clear_session(self, tenant_id: str, session_id: str) -> int:

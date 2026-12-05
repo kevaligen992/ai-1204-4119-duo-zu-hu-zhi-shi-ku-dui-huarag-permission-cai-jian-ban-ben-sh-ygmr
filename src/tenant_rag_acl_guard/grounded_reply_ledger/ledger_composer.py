@@ -14,6 +14,12 @@ REFUSAL_MESSAGES: dict[str, str] = {
     "NO_AUTHORIZED_EVIDENCE": "当前账号在有效文档版本与权限范围内无可用依据，已拒答并记录审计回执。",
     "ENTITY_GROUNDING_MISS": "已授权文档中未检出与问题关键实体匹配的条款依据，为避免编造已执行拒答。",
     "LOW_CALIBRATED_CONFIDENCE": "候选条款的校准置信度低于安全阈值，证据不足，已执行拒答。",
+    "ENTITY_ACCESS_REVOKED": (
+        "检测到本次追问锚定的会话实体已随中途撤权或撤稿失去最新访问授权；"
+        "系统已保留不可变原始对话用于取证，并按最新权限对实体记忆执行动态遮蔽与漏遮校验，"
+        "敏感实体不会经指代改写或回复外泄，本次追问已拒答并写入审计台账。"
+    ),
+    "ENTITY_MASK_VERIFICATION_FAILED": "实体遮蔽校验未通过，为防止侧信道泄露已 fail-closed 拒答并告警。",
 }
 
 

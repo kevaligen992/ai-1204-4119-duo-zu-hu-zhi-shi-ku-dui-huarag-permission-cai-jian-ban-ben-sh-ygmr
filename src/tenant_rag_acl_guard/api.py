@@ -22,10 +22,12 @@ ROUTE_TABLE: list[dict[str, str]] = [
     {"method": "GET", "path": "/healthz", "summary": "Liveness and SQLite WAL status"},
     {"method": "GET", "path": "/routes", "summary": "List available API endpoints"},
     {"method": "POST", "path": "/api/docs/ingest", "summary": "Ingest versioned document with offset-verified chunks"},
-    {"method": "POST", "path": "/api/docs/revoke", "summary": "Revoke document revision using optimistic lock"},
-    {"method": "POST", "path": "/api/acl/update", "summary": "Upsert row/chunk ACL rules and bump tenant ACL epoch"},
-    {"method": "POST", "path": "/api/ask", "summary": "Run multi-turn coref + ACL prefilter + hybrid RAG + refusal gate"},
+    {"method": "POST", "path": "/api/docs/revoke", "summary": "Revoke document revision with optimistic lock + adjudicate entity memory"},
+    {"method": "POST", "path": "/api/acl/update", "summary": "Upsert row/chunk ACL rules, bump epoch, adjudicate session entity memory"},
+    {"method": "POST", "path": "/api/ask", "summary": "Session-bound coref + entity-memory masking + ACL prefilter + hybrid RAG + refusal gate (idempotent)"},
     {"method": "GET", "path": "/api/ledger", "summary": "Fetch and verify tenant grounded reply ledger & audit log"},
+    {"method": "POST", "path": "/api/entity-memory/adjudicate", "summary": "Adjudicate session/tenant entity dispositions with reasons under latest permissions"},
+    {"method": "GET", "path": "/api/entity-memory/session", "summary": "Inspect account-bound session entity dispositions and masked projection"},
 ]
 
 
@@ -36,11 +38,36 @@ def _require_str(payload: dict[str, Any], field: str) -> str:
     return val.strip()
 
 
+def _parse_principal(p_raw: Any) -> UserPrincipal:
+    if not isinstance(p_raw, dict):
+        raise InvalidPayloadError("Field 'principal' must be an object")
+    roles_raw = p_raw.get("roles", [])
+    if not isinstance(roles_raw, list):
+        raise InvalidPayloadError("principal.roles must be a list of strings")
+    return UserPrincipal(
+        tenant_id=_require_str(p_raw, "tenant_id"),
+        user_id=_require_str(p_raw, "user_id"),
+        roles=tuple(str(r) for r in roles_raw),
+        department=str(p_raw.get("department", "")),
+        clearance=str(p_raw.get("clearance", "internal")),
+    )
+
+
+def _header(headers: dict[str, Any] | None, name: str) -> str:
+    if not headers:
+        return ""
+    for key, value in headers.items():
+        if str(key).lower() == name.lower():
+            return str(value or "")
+    return ""
+
+
 def dispatch_rag_api(
     method: str,
     raw_path: str,
     body: dict[str, Any] | None,
     service: GroundedReplyLedgerService,
+    headers: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Pure HTTP router returning (status_code, json_dict) for unit testing and server execution."""
     parsed = urlparse(raw_path)
@@ -88,7 +115,7 @@ def dispatch_rag_api(
                 reason=str(payload.get("reason", "API_REVOCATION")),
                 actor_id=str(payload.get("actor_id", "api_admin")),
             )
-            return 200, service.evictor_service.revoke_revision(req)
+            return 200, service.revoke_document(req)
 
         if verb == "POST" and path == "/api/acl/update":
             raw_rules = payload.get("rules")
@@ -111,22 +138,12 @@ def dispatch_rag_api(
                     )
                 )
             actor_id = str(payload.get("actor_id", "api_acl_admin"))
-            return 200, service.acl_service.upsert_rules(rules, actor_id=actor_id)
+            return 200, service.update_acl_rules(rules, actor_id=actor_id)
 
         if verb == "POST" and path == "/api/ask":
-            p_raw = payload.get("principal")
-            if not isinstance(p_raw, dict):
-                raise InvalidPayloadError("Field 'principal' must be an object")
-            roles_raw = p_raw.get("roles", [])
-            if not isinstance(roles_raw, list):
-                raise InvalidPayloadError("principal.roles must be a list of strings")
-            principal = UserPrincipal(
-                tenant_id=_require_str(p_raw, "tenant_id"),
-                user_id=_require_str(p_raw, "user_id"),
-                roles=tuple(str(r) for r in roles_raw),
-                department=str(p_raw.get("department", "")),
-                clearance=str(p_raw.get("clearance", "internal")),
-            )
+            principal = _parse_principal(payload.get("principal"))
+            idem_key = str(payload.get("idempotency_key") or _header(headers, "Idempotency-Key") or "").strip()
+            persist_raw = payload.get("persist_memory", None)
             ask_req = AskRequest(
                 principal=principal,
                 session_id=_require_str(payload, "session_id"),
@@ -134,9 +151,56 @@ def dispatch_rag_api(
                 as_of=str(payload.get("as_of", "")),
                 top_k=int(payload.get("top_k", 5)),
                 use_cache=bool(payload.get("use_cache", True)),
+                idempotency_key=idem_key,
+                request_id=str(payload.get("request_id", "")),
+                probe=bool(payload.get("probe", False)),
+                persist_memory=bool(persist_raw) if persist_raw is not None else None,
             )
             slip = service.ask(ask_req)
             return 200, slip.to_dict()
+
+        if verb == "POST" and path == "/api/entity-memory/adjudicate":
+            tenant_id = _require_str(payload, "tenant_id")
+            session_id = str(payload.get("session_id", "") or "").strip()
+            as_of = str(payload.get("as_of", "") or "")
+            p_raw = payload.get("principal")
+            principal = _parse_principal(p_raw) if isinstance(p_raw, dict) else None
+            guard = service.entity_guard
+            if session_id:
+                if principal is None:
+                    binding = guard.get_binding(tenant_id, session_id)
+                    if binding is None or binding.principal is None:
+                        raise InvalidPayloadError(
+                            "principal is required when adjudicating an unbound/unknown session"
+                        )
+                    principal = binding.principal
+                report = guard.adjudicate_session(
+                    tenant_id, session_id, principal=principal, as_of=as_of or None
+                )
+                return 200, {
+                    "tenant_id": tenant_id,
+                    "adjudicated_sessions": 1,
+                    "reports": [report.to_public_dict()],
+                }
+            reports = guard.adjudicate_tenant_sessions(tenant_id, as_of=as_of or None)
+            return 200, {
+                "tenant_id": tenant_id,
+                "adjudicated_sessions": len(reports),
+                "reports": [report.to_public_dict() for report in reports],
+            }
+
+        if verb == "GET" and path == "/api/entity-memory/session":
+            tenant_vals = query_params.get("tenant_id", [])
+            session_vals = query_params.get("session_id", [])
+            if not tenant_vals or not tenant_vals[0].strip():
+                raise InvalidPayloadError("Query parameter 'tenant_id' is required")
+            if not session_vals or not session_vals[0].strip():
+                raise InvalidPayloadError("Query parameter 'session_id' is required")
+            tenant_id = tenant_vals[0].strip()
+            session_id = session_vals[0].strip()
+            user_id = (query_params.get("user_id", [""])[0] or "").strip()
+            view = service.entity_guard.get_session_memory_view(tenant_id, session_id, user_id)
+            return 200, view
 
         if verb == "GET" and path == "/api/ledger":
             tenant_vals = query_params.get("tenant_id", [])
@@ -185,7 +249,8 @@ def make_handler(service: GroundedReplyLedgerService) -> type[BaseHTTPRequestHan
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._send_json(400, {"error": "INVALID_JSON", "message": str(exc)})
                 return
-            status, payload = dispatch_rag_api("POST", self.path, parsed, service)
+            headers = {key: value for key, value in self.headers.items()}
+            status, payload = dispatch_rag_api("POST", self.path, parsed, service, headers)
             self._send_json(status, payload)
 
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002

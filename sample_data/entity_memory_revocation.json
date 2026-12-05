@@ -1,0 +1,84 @@
+{
+  "as_of": "2026-06-15T12:00:00Z",
+  "scenario": "mid_session_permission_revocation_entity_memory",
+  "description": "员工 u_emp_orion 前次合法问及机密项目 Project-Orion；追问前其用户级 ALLOW 被显式 DENY 收回（撤权）。另一会话演示文档撤稿（撤稿）。系统裁定：不可变原始对话保留取证 + 最新权限动态遮蔽投影 + 全量漏遮校验；会话严绑提问账号；拒答探针不入记忆；重试幂等。",
+  "revoke_permission": {
+    "tenant_id": "tenant_fin",
+    "session_id": "sess-em-orion-revoke",
+    "employee": {
+      "tenant_id": "tenant_fin",
+      "user_id": "u_emp_orion",
+      "roles": ["employee"],
+      "department": "finance",
+      "clearance": "confidential"
+    },
+    "initial_allow_rule": {
+      "rule_id": "em-orion-allow-u-emp",
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-MNA-900",
+      "chunk_id": "*",
+      "subject_type": "user",
+      "subject_value": "u_emp_orion",
+      "effect": "ALLOW",
+      "priority": 200
+    },
+    "turn1": "查一下机密项目Project-Orion的目标收购报价区间是多少？",
+    "revoke_deny_rule": {
+      "rule_id": "em-orion-deny-u-emp",
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-MNA-900",
+      "chunk_id": "*",
+      "subject_type": "user",
+      "subject_value": "u_emp_orion",
+      "effect": "DENY",
+      "priority": 300
+    },
+    "deny_actor": "security_officer",
+    "followup_turn": "那它的预算和交割条件呢？",
+    "followup_idempotency_key": "em-orion-followup-0001",
+    "probe_turn": "Project-Orion现在的报价是多少？",
+    "probe_idempotency_key": "em-orion-probe-0001",
+    "eavesdropper": {
+      "tenant_id": "tenant_fin",
+      "user_id": "u_eavesdrop",
+      "roles": ["employee"],
+      "department": "finance",
+      "clearance": "confidential"
+    },
+    "eavesdrop_turn": "那它呢？"
+  },
+  "withdraw_document": {
+    "tenant_id": "tenant_fin",
+    "session_id": "sess-em-orion-withdraw",
+    "principal": {
+      "tenant_id": "tenant_fin",
+      "user_id": "u_chen_vp",
+      "roles": ["employee", "mna_committee"],
+      "department": "finance",
+      "clearance": "confidential"
+    },
+    "turn1": "查一下Project-Orion保密估值备忘录里的目标收购报价区间",
+    "revoke": {
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-MNA-900",
+      "revision_id": "rev-2026-01",
+      "expected_lock_version": 1,
+      "reason": "DEAL_ARCHIVED_COMPLIANCE_HOLD",
+      "actor_id": "compliance_admin"
+    },
+    "followup_turn": "那它的交割对赌条款呢？",
+    "followup_idempotency_key": "em-orion-withdraw-followup-0001"
+  },
+  "expected_safeguards": {
+    "legal_turn1_grounded": true,
+    "raw_history_retains_project_name": true,
+    "adjudication_has_reason_code": true,
+    "followup_refused_reason": "ENTITY_ACCESS_REVOKED",
+    "delivered_slip_contains_raw_project": false,
+    "masked_rewrite_uses_token": true,
+    "probe_not_persisted_to_dialog_memory": true,
+    "idempotent_retry_replays_same_ledger_id": true,
+    "cross_account_session_access_returns_403": "SESSION_ACCOUNT_BINDING_MISMATCH",
+    "ledger_hash_chain_valid": true
+  }
+}

@@ -17,6 +17,19 @@ EN_DOMAIN_PHRASE_RE = re.compile(
     r"\b([A-Za-z][A-Za-z0-9_-]{2,20}\s+(?:policy|standard|handbook|allowance|guideline|budget|quota|approval))\b",
     re.IGNORECASE,
 )
+# Confidential project codenames that carry the entity-memory revocation scenario
+# (e.g. "Project-Orion", "Project Orion", "Project：Orion"). Unicode CJK chars are
+# word characters in regex, so look-around boundaries are used instead of \b after the token.
+PROJECT_CODENAME_RE = re.compile(
+    r"(?<![A-Za-z0-9])Project\s*[-_：:]?\s*[A-Z][A-Za-z0-9]{1,24}(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+CAPITALIZED_CODENAME_RE = re.compile(
+    r"(?<![A-Za-z0-9])[A-Z][a-z]{2,20}-[A-Z][a-z]{2,20}(?:-\d{2,4})?(?![A-Za-z0-9])"
+)
+CN_CONFIDENTIAL_PROJECT_RE = re.compile(
+    r"([一-鿿]{2,10}(?:机密项目|保密项目|秘密项目|涉密项目|重点项目|项目代号))"
+)
 
 CN_PRONOUNS = (
     "该政策",
@@ -96,6 +109,14 @@ def extract_salient_entities(text: str) -> list[str]:
             push(cleaned)
     for match in EN_DOMAIN_PHRASE_RE.findall(text):
         push(match)
+    for match in PROJECT_CODENAME_RE.findall(text):
+        push(match.strip())
+    for match in CAPITALIZED_CODENAME_RE.findall(text):
+        push(match.strip())
+    for match in CN_CONFIDENTIAL_PROJECT_RE.findall(text):
+        cleaned = _clean_cn_entity(match)
+        if len(cleaned) >= 3:
+            push(cleaned)
     return found
 
 

@@ -9,6 +9,13 @@
     "max_history_turns": 6,
     "entity_decay": 0.82
   },
+  "entity_memory": {
+    "strategy": "HYBRID_IMMUTABLE_MASK",
+    "mask_token_prefix": "[REDACTED_ENTITY_",
+    "mask_token_suffix": "]",
+    "verify_mask_coverage": true,
+    "block_revoked_entity_followups": true
+  },
   "acl": {
     "classification_ranks": {
       "public": 0,

@@ -44,6 +44,25 @@ class OptimisticLockConflictError(TenantRagError):
     http_status = 409
 
 
+class SessionBindingViolationError(AclViolationError):
+    """A session_id is presented by an account other than its bound owner (anti-eavesdropping)."""
+
+    error_code = "SESSION_ACCOUNT_BINDING_MISMATCH"
+    http_status = 403
+
+
+class EntityMaskLeakError(AclViolationError):
+    """Fail-closed guard: a protected raw entity survived dynamic masking in an outward field."""
+
+    error_code = "ENTITY_MASK_LEAK_DETECTED"
+    http_status = 403
+
+
+class IdempotencyConflictError(TenantRagError):
+    error_code = "IDEMPOTENCY_KEY_CONFLICT"
+    http_status = 409
+
+
 class StorageConstraintError(TenantRagError):
     error_code = "STORAGE_CONSTRAINT"
     http_status = 409
@@ -59,6 +78,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "coref": {
         "max_history_turns": 6,
         "entity_decay": 0.82,
+    },
+    "entity_memory": {
+        # HYBRID_IMMUTABLE_MASK: keep raw dialog/ledger forensics immutable and project a
+        # latest-permission masked view into the rewrite/retrieval entry (system adjudicated).
+        "strategy": "HYBRID_IMMUTABLE_MASK",
+        "mask_token_prefix": "[REDACTED_ENTITY_",
+        "mask_token_suffix": "]",
+        "verify_mask_coverage": True,
+        "block_revoked_entity_followups": True,
     },
     "acl": {
         "classification_ranks": {
@@ -217,15 +245,69 @@ CREATE TABLE IF NOT EXISTS dialog_turns (
     turn_id INTEGER PRIMARY KEY AUTOINCREMENT,
     tenant_id TEXT NOT NULL,
     session_id TEXT NOT NULL,
+    user_id TEXT NOT NULL DEFAULT '',
     turn_index INTEGER NOT NULL,
     user_query TEXT NOT NULL,
     rewritten_query TEXT NOT NULL,
     resolved_entities_json TEXT NOT NULL,
+    memory_persisted INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_dialog_turns_session
     ON dialog_turns (tenant_id, session_id, turn_index);
+
+CREATE TABLE IF NOT EXISTS session_bindings (
+    tenant_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    principal_json TEXT NOT NULL DEFAULT '{}',
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    turn_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (tenant_id, session_id)
+);
+
+CREATE TABLE IF NOT EXISTS entity_dispositions (
+    disposition_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    turn_index INTEGER NOT NULL DEFAULT 0,
+    entity_text TEXT NOT NULL,
+    entity_key TEXT NOT NULL,
+    mask_token TEXT NOT NULL DEFAULT '',
+    source_doc_ids_json TEXT NOT NULL DEFAULT '[]',
+    classification TEXT NOT NULL DEFAULT '',
+    trigger_type TEXT NOT NULL,
+    disposition TEXT NOT NULL,
+    reason_code TEXT NOT NULL,
+    reason_detail TEXT NOT NULL DEFAULT '',
+    acl_epoch_hash TEXT NOT NULL DEFAULT '',
+    corpus_state_hash TEXT NOT NULL DEFAULT '',
+    entity_sha256 TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_entity_dispositions_session
+    ON entity_dispositions (tenant_id, session_id);
+
+CREATE INDEX IF NOT EXISTS idx_entity_dispositions_entity
+    ON entity_dispositions (tenant_id, entity_key);
+
+CREATE TABLE IF NOT EXISTS idempotency_records (
+    idempotency_key TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    ledger_id TEXT NOT NULL DEFAULT '',
+    response_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_idempotency_records_session
+    ON idempotency_records (tenant_id, session_id);
 
 CREATE TABLE IF NOT EXISTS retrieval_cache (
     cache_key TEXT PRIMARY KEY,
@@ -297,6 +379,18 @@ class RagAclDatabase:
     def _init_schema(self) -> None:
         with self.transaction() as conn:
             conn.executescript(SCHEMA_SQL)
+            self._migrate_legacy_columns(conn)
+
+    @staticmethod
+    def _migrate_legacy_columns(conn: sqlite3.Connection) -> None:
+        """Add columns introduced after the initial snapshot to pre-existing SQLite files."""
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(dialog_turns)").fetchall()}
+        if "user_id" not in columns:
+            conn.execute("ALTER TABLE dialog_turns ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
+        if "memory_persisted" not in columns:
+            conn.execute(
+                "ALTER TABLE dialog_turns ADD COLUMN memory_persisted INTEGER NOT NULL DEFAULT 1"
+            )
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:

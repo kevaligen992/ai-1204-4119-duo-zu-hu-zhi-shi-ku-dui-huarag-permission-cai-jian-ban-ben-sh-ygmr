@@ -43,6 +43,7 @@ class QueryRewriteRequest:
     session_id: str
     user_query: str
     max_history_turns: int = 6
+    user_id: str = ""
 
 
 @dataclass(frozen=True)

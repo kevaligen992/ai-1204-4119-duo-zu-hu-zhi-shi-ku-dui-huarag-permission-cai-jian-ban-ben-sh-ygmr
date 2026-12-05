@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 
 from tenant_rag_acl_guard.tenant_acl_prefilter.contracts import UserPrincipal
@@ -16,6 +16,11 @@ class AskRequest:
     as_of: str = ""
     top_k: int = 5
     use_cache: bool = True
+    # M8 entity-memory entry controls:
+    idempotency_key: str = ""
+    request_id: str = ""
+    probe: bool = False
+    persist_memory: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +82,14 @@ class GroundedReplySlip:
     evicted_revisions: list[str] = field(default_factory=list)
     entry_hash: str = ""
     created_at: str = ""
+    # M8 entity-memory adjudication delivery:
+    idempotent_replay: bool = False
+    probe: bool = False
+    memory_persisted: bool = True
+    entity_disposition: str = ""
+    entity_disposition_reason: str = ""
+    masked_entity_count: int = 0
+    entity_memory: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -103,7 +116,23 @@ class GroundedReplySlip:
             "evicted_revisions": list(self.evicted_revisions),
             "entry_hash": self.entry_hash,
             "created_at": self.created_at,
+            "idempotent_replay": self.idempotent_replay,
+            "probe": self.probe,
+            "memory_persisted": self.memory_persisted,
+            "entity_disposition": self.entity_disposition,
+            "entity_disposition_reason": self.entity_disposition_reason,
+            "masked_entity_count": self.masked_entity_count,
+            "entity_memory": self.entity_memory,
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "GroundedReplySlip":
+        """Reconstruct a slip from an idempotency response snapshot."""
+        citations = [CitationAnchor(**item) for item in data.get("citations", [])]
+        known_fields = {f.name for f in fields(cls)}
+        kwargs = {key: value for key, value in data.items() if key in known_fields}
+        kwargs["citations"] = citations
+        return cls(**kwargs)
 
 
 @dataclass(frozen=True)
