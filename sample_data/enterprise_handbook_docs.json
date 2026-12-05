@@ -1,0 +1,101 @@
+{
+  "documents": [
+    {
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-TRV-001",
+      "revision_id": "rev-2025-q4",
+      "title": "财务部差旅报销规范",
+      "classification": "internal",
+      "effective_from": "2025-10-01T00:00:00Z",
+      "effective_until": "2026-03-01T00:00:00Z",
+      "supersede_active": false,
+      "raw_text": "# 差旅报销规范（2025旧版）\n\n## 第一章 住宿限额\n第1条 一线城市差旅住宿报销上限为每晚600元人民币，需提供增值税专用发票。\n第2条 海外出差住宿补贴上限为每晚180美元，由部门经理审批即可。\n\n## 第二章 交通标准\n第3条 国内航线统一预订经济舱，行程超过4小时可申请超级经济舱。"
+    },
+    {
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-TRV-001",
+      "revision_id": "rev-2026-q1",
+      "title": "财务部差旅报销规范",
+      "classification": "internal",
+      "effective_from": "2026-03-01T00:00:00Z",
+      "effective_until": null,
+      "supersede_active": false,
+      "raw_text": "# 差旅报销规范（2026现行版）\n\n## 第一章 住宿限额\n第1条 一线城市差旅住宿报销上限调整为每晚850元人民币，报销单须附电子专票与行程单。\n第2条 海外出差住宿补贴上限调整为每晚240美元，且必须经部门总监与财务复核双签审批。\n\n## 第二章 审批时效\n第3条 普通差旅报销审批时效为3个工作日，涉及海外出差或超标申请时审批时效为5个工作日。"
+    },
+    {
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-MNA-900",
+      "revision_id": "rev-2026-01",
+      "title": "并购项目Project-Orion保密估值备忘录",
+      "classification": "confidential",
+      "effective_from": "2026-01-15T00:00:00Z",
+      "effective_until": null,
+      "supersede_active": false,
+      "raw_text": "# Project-Orion 估值备忘录\n\n## 1. 交易对价\n1.1 Project-Orion 目标收购报价区间为4.2亿元至4.6亿元，仅限并购委员会核心成员查阅。\n1.2 交割对赌条款要求目标公司未来两年净利润复合增速不低于22%。"
+    },
+    {
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-SEC-102",
+      "revision_id": "rev-2026-01",
+      "title": "远程办公终端安全规范",
+      "classification": "public",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_until": null,
+      "supersede_active": false,
+      "raw_text": "# 远程办公终端安全规范\n\n## 1. VPN 与多因素认证\n第1条 员工远程接入内网必须开启硬件密钥或动态口令MFA，会话空闲超过30分钟自动断开。\n第2条 严禁在公共Wi-Fi下未开启VPN直接同步财务凭证与客户名单。"
+    },
+    {
+      "tenant_id": "tenant_med",
+      "doc_id": "MED-CLN-701",
+      "revision_id": "rev-2026-01",
+      "title": "临床试验受试者去标识化操作规程",
+      "classification": "confidential",
+      "effective_from": "2026-01-01T00:00:00Z",
+      "effective_until": null,
+      "supersede_active": false,
+      "raw_text": "# 临床试验受试者去标识化规程\n\n## 1. 样本编号规则\n第1条 所有受试者病历在导出分析库前必须剥离18位身份证号与手机号，统一替换为MED-SUBJ随机哈希编号。\n第2条 跨中心样本转移须经伦理审查委员会与数据合规官联合签批。"
+    }
+  ],
+  "acl_rules": [
+    {
+      "rule_id": "fin-trv-allow-all",
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-TRV-001",
+      "chunk_id": "*",
+      "subject_type": "department",
+      "subject_value": "finance",
+      "effect": "ALLOW",
+      "priority": 100
+    },
+    {
+      "rule_id": "fin-trv-allow-ops",
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-TRV-001",
+      "chunk_id": "*",
+      "subject_type": "role",
+      "subject_value": "employee",
+      "effect": "ALLOW",
+      "priority": 80
+    },
+    {
+      "rule_id": "fin-mna-allow-committee",
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-MNA-900",
+      "chunk_id": "*",
+      "subject_type": "role",
+      "subject_value": "mna_committee",
+      "effect": "ALLOW",
+      "priority": 200
+    },
+    {
+      "rule_id": "med-cln-allow-research",
+      "tenant_id": "tenant_med",
+      "doc_id": "MED-CLN-701",
+      "chunk_id": "*",
+      "subject_type": "role",
+      "subject_value": "clinical_lead",
+      "effect": "ALLOW",
+      "priority": 200
+    }
+  ]
+}

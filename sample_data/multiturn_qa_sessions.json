@@ -1,0 +1,52 @@
+{
+  "as_of": "2026-06-15T10:00:00Z",
+  "sessions": [
+    {
+      "session_id": "sess-fin-travel-01",
+      "principal": {
+        "tenant_id": "tenant_fin",
+        "user_id": "u_lin",
+        "roles": ["employee"],
+        "department": "finance",
+        "clearance": "internal"
+      },
+      "turns": [
+        "请问财务部差旅报销规范中一线城市住宿上限是多少？",
+        "那它的海外出差住宿补贴上限和审批要求呢？",
+        "审批时效要几天？"
+      ]
+    },
+    {
+      "session_id": "sess-fin-mna-exec-01",
+      "principal": {
+        "tenant_id": "tenant_fin",
+        "user_id": "u_chen_vp",
+        "roles": ["employee", "mna_committee"],
+        "department": "finance",
+        "clearance": "confidential"
+      },
+      "turns": [
+        "查一下Project-Orion保密估值备忘录里的目标收购报价区间"
+      ]
+    }
+  ],
+  "post_mutation_checks": {
+    "revoke_doc": {
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-MNA-900",
+      "revision_id": "rev-2026-01",
+      "expected_lock_version": 1,
+      "reason": "DEAL_ARCHIVED_COMPLIANCE_HOLD"
+    },
+    "tighten_acl_deny": {
+      "rule_id": "fin-trv-deny-u-lin",
+      "tenant_id": "tenant_fin",
+      "doc_id": "FIN-TRV-001",
+      "chunk_id": "*",
+      "subject_type": "user",
+      "subject_value": "u_lin",
+      "effect": "DENY",
+      "priority": 10
+    }
+  }
+}

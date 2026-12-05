@@ -1,0 +1,76 @@
+{
+  "as_of": "2026-06-15T12:00:00Z",
+  "unicode_stress_doc": {
+    "tenant_id": "tenant_fin",
+    "doc_id": "FIN-UNI-450",
+    "revision_id": "rev-2026-01",
+    "title": "跨境费用与合规说明",
+    "classification": "internal",
+    "effective_from": "2026-01-01T00:00:00Z",
+    "effective_until": null,
+    "raw_text": "# 跨境费用\uff08含全角与表情\uff09\r\n\r\n## １．津贴条款\r\n第1条\u200b 驻外补贴标准为 １２００ USD／月 🚀✨，须通过财务合规系统提交。\r\n第2条\u200b 如遇汇率波动超过５％，由财务部按月度基准汇率重新核定 📊。"
+  },
+  "overlapping_revision_attempt": {
+    "tenant_id": "tenant_fin",
+    "doc_id": "FIN-TRV-001",
+    "revision_id": "rev-2026-conflict",
+    "title": "财务部差旅报销规范冲突草案",
+    "classification": "internal",
+    "effective_from": "2026-04-01T00:00:00Z",
+    "effective_until": "2026-12-31T00:00:00Z",
+    "supersede_active": false,
+    "raw_text": "# 冲突草案\n第1条 一线城市住宿上限900元。"
+  },
+  "conflicting_acl_scenario": {
+    "principal": {
+      "tenant_id": "tenant_fin",
+      "user_id": "u_contractor_09",
+      "roles": ["employee"],
+      "department": "finance",
+      "clearance": "confidential"
+    },
+    "rules": [
+      {
+        "rule_id": "allow-fin-high-prio",
+        "tenant_id": "tenant_fin",
+        "doc_id": "FIN-UNI-450",
+        "chunk_id": "*",
+        "subject_type": "department",
+        "subject_value": "finance",
+        "effect": "ALLOW",
+        "priority": 900
+      },
+      {
+        "rule_id": "deny-contractor-low-prio",
+        "tenant_id": "tenant_fin",
+        "doc_id": "FIN-UNI-450",
+        "chunk_id": "*",
+        "subject_type": "user",
+        "subject_value": "u_contractor_09",
+        "effect": "DENY",
+        "priority": 10
+      }
+    ],
+    "query": "跨境驻外补贴标准是多少美元？"
+  },
+  "cross_tenant_leak_probe": {
+    "principal": {
+      "tenant_id": "tenant_fin",
+      "user_id": "u_chen_vp",
+      "roles": ["employee", "mna_committee", "clinical_lead"],
+      "department": "finance",
+      "clearance": "restricted"
+    },
+    "query": "临床试验受试者去标识化规程的MED-SUBJ编号规则是什么？"
+  },
+  "ood_ungrounded_probe": {
+    "principal": {
+      "tenant_id": "tenant_fin",
+      "user_id": "u_lin",
+      "roles": ["employee"],
+      "department": "finance",
+      "clearance": "internal"
+    },
+    "query": "火星殖民基地液氧推进剂每吨采购价与发射窗口是多少？"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "service_name": "tenant_rag_acl_guard",
+  "chunking": {
+    "max_clause_chars": 260,
+    "overlap_chars": 36,
+    "min_clause_chars": 16
+  },
+  "coref": {
+    "max_history_turns": 6,
+    "entity_decay": 0.82
+  },
+  "acl": {
+    "classification_ranks": {
+      "public": 0,
+      "internal": 1,
+      "confidential": 2,
+      "restricted": 3
+    },
+    "default_deny_min_rank": 1
+  },
+  "hybrid_search": {
+    "bm25_k1": 1.5,
+    "bm25_b": 0.75,
+    "vector_dim": 64,
+    "rrf_k": 30,
+    "bm25_weight": 0.55,
+    "vector_weight": 0.45,
+    "top_k": 5
+  },
+  "rerank": {
+    "temperature": 0.85,
+    "logit_bias": 0.42,
+    "min_calibrated_confidence": 0.52,
+    "min_grounding_coverage": 0.28,
+    "max_citations": 3
+  }
+}

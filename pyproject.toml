@@ -1,0 +1,14 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tenant-rag-acl-guard"
+version = "1.0.0"
+description = "Multi-tenant enterprise RAG retrieval with row-level ACL pre-filtering and document revision eviction"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+tenant-rag-acl-guard = "tenant_rag_acl_guard.cli:main"
